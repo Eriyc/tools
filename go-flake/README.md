@@ -7,8 +7,9 @@ runs it, and checks that build both and boot them in a virtual machine.
 
 - Go is the exact release that `.prototools` names, from
   [go-overlay](https://github.com/purpleclay/go-overlay).
-- An application's frontend is built by bun, with `node_modules` from
-  [`../bun2nix`](../bun2nix).
+- It is built from every tracked file. With a `package.json`, bun builds the
+  frontend first, with `node_modules` from [`../bun2nix`](../bun2nix). The
+  tree is installed beside the binary, and the service runs in it.
 
 ```nix
 {

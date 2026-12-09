@@ -9,16 +9,12 @@
   src,
   # The package's name, the module's `services.<name>` and the unit's name.
   name,
-  # false: a Go service, built from the Go files alone.
-  # true: a full application, such as a web framework's. It is built from every tracked file, its frontend is built
-  # by bun first when there is a package.json, the binary is installed as bin/<name> whatever the Go module is
-  # called, and the built tree is installed in share/<name>, where the service runs.
-  app ? false,
   # null while go.mod requires nothing. With a dependency: set lib.fakeHash, build, and paste the hash the error
   # reports.
   vendorHash ? null,
-  # A service is built from its Go files only. A file that Go embeds or a test reads goes here, as a path.
-  extraFiles ? [ ],
+  # No longer read: every project is built the same way. Kept so that flakes written before still evaluate.
+  app ? null,
+  extraFiles ? null,
   # The virtual machine check: a NixOS module for its node, with what the service needs to start, such as
   # services.<name>.database.createLocally = true, and Python that proves it works, such as
   # machine.wait_until_succeeds("curl -f http://localhost:8080/").
@@ -27,7 +23,7 @@
 }:
 let
   inherit (nixpkgs) lib;
-  frontend = app && builtins.pathExists (src + "/package.json");
+  frontend = builtins.pathExists (src + "/package.json");
   bun2nix = pkgs: import ../bun2nix { inherit pkgs; };
 
   # The hosts are x86_64 NixOS; arm64 is built so the same service runs on an arm64 Linux. Nothing is built or
@@ -66,66 +62,59 @@ let
         };
       };
     in
-    (pkgs.buildGoModule.override { go = goFor pkgs; }) (
-      {
-        inherit name vendorHash;
-        src = lib.fileset.toSource {
-          root = src;
-          fileset =
-            if app then
-              # Everything but what only Nix, CI and development read.
-              lib.fileset.difference src (
-                lib.fileset.unions (
-                  map (file: lib.fileset.maybeMissing (src + "/${file}")) [
-                    "flake.nix"
-                    "flake.lock"
-                    ".github"
-                    "compose.yml"
-                    "dev.env"
-                  ]
-                )
-              )
-            else
-              # Only what the compiler reads, so a change to anything else rebuilds nothing.
-              lib.fileset.unions (
-                [
-                  (src + "/go.mod")
-                  (lib.fileset.maybeMissing (src + "/go.sum"))
-                  (lib.fileset.fileFilter (file: file.hasExt "go") src)
-                ]
-                ++ extraFiles
-              );
-        };
-        # A static, stripped binary: no libc or other library comes with it.
-        env.CGO_ENABLED = 0;
-        ldflags = [
-          "-s"
-          "-w"
-        ];
-        # The module starts bin/<name>. In a service, Go names the binary after its main package's folder, or after
-        # the last element of the module path when that package is the module's root.
-        meta.mainProgram = name;
-      }
-      // lib.optionalAttrs app {
-        # The main package is the module's root.
-        subPackages = [ "." ];
-        nativeBuildInputs = lib.optional frontend pkgs.bun;
-        # The frontend is built before Go compiles, so Go can embed it. The script is package.json's `build`, and
-        # --bun runs what asks for `node` with bun. This is preConfigure because the derivation that vendors Go's
-        # dependencies inherits preBuild.
-        preConfigure = lib.optionalString frontend ''
-          cp -R ${nodeModules} node_modules
-          chmod -R u+w node_modules
-          HOME=$TMPDIR bun run --bun build
-        '';
-        postInstall = ''
-          [ -e $out/bin/${name} ] || mv $out/bin/* $out/bin/${name}
-          rm -rf node_modules vendor
-          mkdir -p $out/share
-          cp -R . $out/share/${name}
-        '';
-      }
-    );
+    (pkgs.buildGoModule.override { go = goFor pkgs; }) {
+      inherit name vendorHash;
+      # Every tracked file but what only Nix, CI and development read: what Go embeds, what the tests read and what
+      # the service reads when it runs.
+      src = lib.fileset.toSource {
+        root = src;
+        fileset = lib.fileset.difference src (
+          lib.fileset.unions (
+            map (file: lib.fileset.maybeMissing (src + "/${file}")) [
+              "flake.nix"
+              "flake.lock"
+              ".github"
+              "compose.yml"
+              "dev.env"
+            ]
+          )
+        );
+      };
+      # A static, stripped binary: no libc or other library comes with it.
+      env.CGO_ENABLED = 0;
+      ldflags = [
+        "-s"
+        "-w"
+      ];
+      meta.mainProgram = name;
+      nativeBuildInputs = lib.optional frontend pkgs.bun;
+      # With a package.json, bun builds the frontend before Go compiles, so Go can embed it. The script is
+      # package.json's `build`, and --bun runs what asks for `node` with bun. node_modules goes once it is built, or
+      # Go would look for packages in it. This is preConfigure because the derivation that vendors Go's
+      # dependencies inherits preBuild.
+      preConfigure = lib.optionalString frontend ''
+        cp -R ${nodeModules} node_modules
+        chmod -R u+w node_modules
+        HOME=$TMPDIR bun run --bun build
+        rm -rf node_modules
+      '';
+      # The module starts bin/<name>. Go names a binary after its main package's folder, or after the module path's
+      # last element when that package is the module's root, so a single binary is renamed to it. The tree is
+      # installed in share/<name>, where the service runs.
+      postInstall = ''
+        if [ ! -e $out/bin/${name} ]; then
+          binaries=$(ls $out/bin)
+          if [ $(echo "$binaries" | wc -l) -ne 1 ]; then
+            echo "Go built $(echo $binaries), none of them ${name}: name the service's main package's folder ${name}" >&2
+            exit 1
+          fi
+          mv $out/bin/$binaries $out/bin/${name}
+        fi
+        rm -rf vendor
+        mkdir -p $out/share
+        cp -R . $out/share/${name}
+      '';
+    };
 
   packages = forEachSystem (pkgs: {
     default = packageFor pkgs;
@@ -195,8 +184,6 @@ let
             # Its own throwaway user, a read-only system and a private /tmp.
             DynamicUser = true;
             EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
-          }
-          // lib.optionalAttrs app {
             # It runs in the tree it was built from, which is read-only. What it writes goes to the directory systemd
             # gives it, /var/lib/<name>, named in $STATE_DIRECTORY.
             WorkingDirectory = "${cfg.package}/share/${name}";
