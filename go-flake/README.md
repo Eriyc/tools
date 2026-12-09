@@ -14,6 +14,9 @@ runs it, and checks that build both and boot them in a virtual machine.
   `build` script first, if it has one, with `node_modules` from
   [`../bun2nix`](../bun2nix). The tree is installed beside the binary, and
   the service runs in it.
+- With `version`, the flake has two packages: `release`, which Go sees as
+  `main.version` = `1.3.0`, and `default`, `1.3.0.dev-<commit>`. Hosts
+  deploy `release`, at the tag the project's CI gave the commit.
 - The tree is read-only. A folder of it that the service writes to, such as
   `storage`, is named in `state`: it is kept in `/var/lib/<name>`, and the
   service finds it where it was.

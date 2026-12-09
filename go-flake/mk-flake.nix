@@ -12,6 +12,13 @@
   # null while go.mod requires nothing. With a dependency: set lib.fakeHash, build, and paste the hash the error
   # reports.
   vendorHash ? null,
+  # The version last released, such as "1.3.0" or "1.3.0-rc.1": the project's CI tags the commit that sets a new one
+  # v<version>. `release` is built with it, and `default` with <version>.dev-<commit>. Either reaches the program as
+  # main.version, through -X. null builds one package, with neither.
+  version ? null,
+  # The commit being built, `self.rev or self.dirtyRev or null` in the project's flake: its first 8 characters end
+  # the version of `default`. A flake has no commit when it is read as `path:`, and the version then ends in `local`.
+  rev ? null,
   # No longer read: every project is built the same way. Kept so that flakes written before still evaluate.
   app ? null,
   extraFiles ? null,
@@ -56,10 +63,22 @@ let
     else
       throw "go-overlay in flake.lock has no Go ${goPin}: .prototools has to name an exact release, such as 1.27.4, and a new one needs `nix flake update go-overlay`";
 
+  # A release is the commit that sets `version`, but a flake cannot see tags, so it builds both: `release` for the
+  # tag, which CI pins in the cache and hosts deploy, and `default`, marked as the commit it is.
+  devVersion =
+    let
+      commit =
+        if rev == null then
+          "local"
+        else
+          builtins.substring 0 8 rev + lib.optionalString (lib.hasSuffix "-dirty" rev) "-dirty";
+    in
+    "${version}.dev-${commit}";
+
   # Building it runs `go test ./...`: a failing test fails the build. A test that needs a development service has
   # to skip when that service's variable is unset, as it is here.
   packageFor =
-    pkgs:
+    pkgs: stamp:
     let
       # What `bun install` writes, fetched on its own from bun.lock, so the build needs no network. Install scripts
       # do not run.
@@ -97,7 +116,8 @@ let
       ldflags = [
         "-s"
         "-w"
-      ];
+      ]
+      ++ lib.optional (stamp != null) "-X main.version=${stamp}";
       meta.mainProgram = name;
       nativeBuildInputs = lib.optional frontend pkgs.bun;
       # With a package.json, bun builds the frontend before Go compiles, so Go can embed it. The script is
@@ -143,9 +163,16 @@ let
       ) state;
     };
 
-  packages = forEachSystem (pkgs: {
-    default = packageFor pkgs;
-  });
+  packages = forEachSystem (
+    pkgs:
+    if version == null then
+      { default = packageFor pkgs null; }
+    else
+      {
+        default = packageFor pkgs devVersion;
+        release = packageFor pkgs version;
+      }
+  );
 
   module =
     {
