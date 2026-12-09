@@ -1,7 +1,7 @@
 # bun2nix
 
 Builds a bun project's `node_modules` in the Nix sandbox from its `bun.lock`,
-for the flakes that the `prototools` template generates. It is a fork of
+for [`go-flake`](../go-flake). It is a fork of
 [bun2nix](https://github.com/nix-community/bun2nix), whose releases refuse the
 `bun.lock` that bun 1.4 writes, cut down to what that flake needs:
 
