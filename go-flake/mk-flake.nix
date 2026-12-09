@@ -36,23 +36,17 @@ let
     outputs:
     lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: outputs nixpkgs.legacyPackages.${system});
 
-  # The Go toolchain's version is written once, in .prototools, and the build uses that release. "1.27" takes the
-  # newest 1.27 release in flake.lock, and a pin that names no release, such as "latest", the newest stable one.
+  # The Go toolchain is the exact release that .prototools names.
   goPin = (fromTOML (builtins.readFile (src + "/.prototools"))).go;
   goFor =
     pkgs:
     let
       goBin = go-overlay.lib.mkGoBin pkgs;
-      newestOf = minor: lib.findFirst (v: v.minor == minor && v.status != "prerelease") null goBin.versionInfo;
     in
     if goBin.hasVersion goPin then
       goBin.versions.${goPin}
-    else if builtins.match "[0-9]+\\.[0-9]+" goPin != null && newestOf goPin != null then
-      goBin.versions.${(newestOf goPin).version}
-    else if builtins.match "[0-9].*" goPin == null then
-      goBin.latestStable
     else
-      throw "go-overlay in flake.lock has no Go ${goPin}, the go in .prototools: run `nix flake update go-overlay`";
+      throw "go-overlay in flake.lock has no Go ${goPin}: .prototools has to name an exact release, such as 1.27.4, and a new one needs `nix flake update go-overlay`";
 
   # Building it runs `go test ./...`: a failing test fails the build. A test that needs a development service has
   # to skip when that service's variable is unset, as it is here.
