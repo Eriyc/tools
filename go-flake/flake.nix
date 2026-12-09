@@ -7,11 +7,21 @@
       url = "github:purpleclay/go-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # node_modules from bun.lock, for a frontend: ../bun2nix, as FlakeHub publishes it.
+    bun2nix = {
+      url = "https://flakehub.com/f/Eriyc/bun2nix/*";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { nixpkgs, go-overlay, ... }:
     {
-      lib.mkFlake = import ./mk-flake.nix { inherit nixpkgs go-overlay; };
+      nixpkgs,
+      go-overlay,
+      bun2nix,
+      ...
+    }:
+    {
+      lib.mkFlake = import ./mk-flake.nix { inherit nixpkgs go-overlay bun2nix; };
     };
 }
