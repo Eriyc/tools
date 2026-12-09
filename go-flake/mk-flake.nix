@@ -20,6 +20,9 @@
   # started only when it does. A deploy of a service that never answers then fails, and deploy-rs rolls the host
   # back. It is the default of the module's healthCheck.url, which a host can change.
   healthCheck ? null,
+  # A NixOS module the service's module imports, for what is the project's own: options that set its environment,
+  # more serviceConfig. Hosts and the checks get it with the module.
+  extraModule ? { },
   # The virtual machine check: a NixOS module for its node, with what the service needs to start, such as
   # services.<name>.database.createLocally = true, and Python that proves it works, such as
   # machine.wait_until_succeeds("curl -f http://localhost:8080/").
@@ -114,7 +117,8 @@ let
           fi
           mv $out/bin/$binaries $out/bin/${name}
         fi
-        rm -rf vendor
+        # buildGoModule copies the vendored dependencies in read-only.
+        if [ -d vendor ]; then chmod -R u+w vendor; rm -rf vendor; fi
         mkdir -p $out/share
         cp -R . $out/share/${name}
       '';
@@ -144,6 +148,8 @@ let
       '';
     in
     {
+      imports = [ extraModule ];
+
       options.services.${name} = {
         enable = lib.mkEnableOption name;
         package = lib.mkOption {
