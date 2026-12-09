@@ -101,13 +101,13 @@ let
       meta.mainProgram = name;
       nativeBuildInputs = lib.optional frontend pkgs.bun;
       # With a package.json, bun builds the frontend before Go compiles, so Go can embed it. The script is
-      # package.json's `build`, and --bun runs what asks for `node` with bun. node_modules goes once it is built, or
-      # Go would look for packages in it. This is preConfigure because the derivation that vendors Go's
-      # dependencies inherits preBuild.
+      # package.json's `build`, if it has one, and --bun runs what asks for `node` with bun. node_modules goes once
+      # it is built, or Go would look for packages in it. This is preConfigure because the derivation that vendors
+      # Go's dependencies inherits preBuild.
       preConfigure = lib.optionalString frontend ''
         cp -R ${nodeModules} node_modules
         chmod -R u+w node_modules
-        HOME=$TMPDIR bun run --bun build
+        HOME=$TMPDIR bun run --bun --if-present build
         rm -rf node_modules
       '';
       # The module starts bin/<name>. Go names a binary after its main package's folder, or after the module path's
