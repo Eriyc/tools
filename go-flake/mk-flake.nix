@@ -3,7 +3,6 @@
 {
   nixpkgs,
   go-overlay,
-  bun2nix,
 }:
 {
   # The project's folder, as a path: `./.` in its flake.nix.
@@ -32,6 +31,8 @@
 let
   inherit (nixpkgs) lib;
   frontend = builtins.pathExists (src + "/package.json");
+  # node_modules from bun.lock, for a frontend: this repository's bun2nix.
+  bun2nix = pkgs: import ../bun2nix { inherit pkgs; };
 
   # The hosts are x86_64 NixOS; arm64 is built so the same service runs on an arm64 Linux. Nothing is built or
   # checked for any other system.
@@ -58,7 +59,7 @@ let
     let
       # What `bun install` writes, fetched on its own from bun.lock, so the build needs no network. Install scripts
       # do not run.
-      nodeModules = bun2nix.lib.nodeModules pkgs {
+      nodeModules = (bun2nix pkgs).nodeModules {
         name = "${name}-node-modules";
         src = lib.fileset.toSource {
           root = src;

@@ -13,11 +13,9 @@ for the flakes that the `prototools` template generates. It is a fork of
   in bun's install cache.
 
 ```nix
-inputs.bun2nix.url = "https://flakehub.com/f/Eriyc/bun2nix/*";
+inputs.bun2nix.url = "github:Eriyc/tools?dir=bun2nix";
 # ...
 nodeModules = bun2nix.lib.nodeModules pkgs { src = ./frontend; };
 ```
 
-It is published on FlakeHub as [Eriyc/bun2nix](https://flakehub.com/flake/Eriyc/bun2nix) when the FlakeHub
-workflow is run by hand; `github:Eriyc/tools?dir=bun2nix` works too. `nix flake check` here builds the cache entry
-creator and runs its tests.
+`nix flake check` here builds the cache entry creator and runs its tests.

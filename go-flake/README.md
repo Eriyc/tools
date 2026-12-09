@@ -11,20 +11,19 @@ runs it, and checks that build both and boot them in a virtual machine.
   started, so a deploy of a service that never answers fails, and deploy-rs
   rolls the host back.
 - It is built from every tracked file. With a `package.json`, bun builds the
-  frontend first, with `node_modules` from [`../bun2nix`](../bun2nix), as
-  FlakeHub publishes it. The
+  frontend first, with `node_modules` from [`../bun2nix`](../bun2nix). The
   tree is installed beside the binary, and the service runs in it.
 
 ```nix
 {
   inputs = {
-    nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     go-overlay = {
       url = "github:purpleclay/go-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     go-flake = {
-      url = "https://flakehub.com/f/Eriyc/go-flake/*";
+      url = "github:Eriyc/tools?dir=go-flake";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.go-overlay.follows = "go-overlay";
     };

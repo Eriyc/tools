@@ -1,6 +1,6 @@
 # node_modules from bun.lock alone, for a flake's bun frontend: a fork of bun2nix (default.nix says what changed).
 {
-  inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
     { nixpkgs, ... }:
