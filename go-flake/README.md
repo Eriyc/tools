@@ -1,0 +1,38 @@
+# go-flake
+
+The flake of a Go service or application that ships to NixOS: its package for
+`x86_64-linux` and `aarch64-linux`, a NixOS module, `services.<name>`, that
+runs it, and checks that build both and boot them in a virtual machine.
+[`mk-flake.nix`](mk-flake.nix) documents each argument.
+
+- Go is the exact release that `.prototools` names, from
+  [go-overlay](https://github.com/purpleclay/go-overlay).
+- An application's frontend is built by bun, with `node_modules` from
+  [`../bun2nix`](../bun2nix).
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0";
+    go-overlay = {
+      url = "github:purpleclay/go-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    go-flake = {
+      url = "github:Eriyc/tools?dir=go-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.go-overlay.follows = "go-overlay";
+    };
+  };
+
+  outputs =
+    { go-flake, ... }:
+    go-flake.lib.mkFlake {
+      src = ./.;
+      name = "my-service";
+    };
+}
+```
+
+go-overlay is the project's own input so that its updates, which bring new Go
+releases, reach the project's `flake.lock` without waiting for this repository.
