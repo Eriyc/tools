@@ -22,6 +22,10 @@
   # A NixOS module the service's module imports, for what is the project's own: options that set its environment,
   # more serviceConfig. Hosts and the checks get it with the module.
   extraModule ? { },
+  # The folders of the tree that the service writes to, such as [ "storage" ]. The tree is read-only, so each is
+  # kept in /var/lib/<name> instead, with a link in its place: the service still finds it beside the others.
+  # What the folder held when it was built is copied there, without replacing what the service has written.
+  state ? [ ],
   # The virtual machine check: a NixOS module for its node, with what the service needs to start, such as
   # services.<name>.database.createLocally = true, and Python that proves it works, such as
   # machine.wait_until_succeeds("curl -f http://localhost:8080/").
@@ -122,7 +126,21 @@ let
         if [ -d vendor ]; then chmod -R u+w vendor; rm -rf vendor; fi
         mkdir -p $out/share
         cp -R . $out/share/${name}
-      '';
+      ''
+      # A folder the service writes to moves beside the tree, as what the unit first fills its state with, and a
+      # link to that state takes its place.
+      + lib.concatMapStrings (
+        dir:
+        let
+          inTree = lib.escapeShellArg "share/${name}/${dir}";
+          seed = lib.escapeShellArg "share/${name}-state/${dir}";
+        in
+        ''
+          mkdir -p "$(dirname $out/${inTree})" "$(dirname $out/${seed})"
+          if [ -d $out/${inTree} ]; then mv $out/${inTree} $out/${seed}; else mkdir $out/${seed}; fi
+          ln -s ${lib.escapeShellArg "/var/lib/${name}/${dir}"} $out/${inTree}
+        ''
+      ) state;
     };
 
   packages = forEachSystem (pkgs: {
@@ -146,6 +164,11 @@ let
         done
         echo ${lib.escapeShellArg "${cfg.healthCheck.url} did not answer within ${toString cfg.healthCheck.timeout}s"} >&2
         exit 1
+      '';
+      # Fills the state with what the package holds for it. A file that is already there stays as it is.
+      seedState = pkgs.writeShellScript "${name}-state" ''
+        ${pkgs.coreutils}/bin/cp -R --update=none --no-preserve=mode,ownership \
+          ${cfg.package}/share/${name}-state/. "$STATE_DIRECTORY"
       '';
     in
     {
@@ -223,10 +246,11 @@ let
             EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
             # The start job waits for the probe, so systemctl and switch-to-configuration report a service that
             # never answers as failed.
+            ExecStartPre = lib.mkIf (state != [ ]) seedState;
             ExecStartPost = lib.mkIf (cfg.healthCheck.url != null) probe;
             TimeoutStartSec = lib.mkIf (cfg.healthCheck.url != null) (cfg.healthCheck.timeout + 30);
             # It runs in the tree it was built from, which is read-only. What it writes goes to the directory systemd
-            # gives it, /var/lib/<name>, named in $STATE_DIRECTORY.
+            # gives it, /var/lib/<name>, named in $STATE_DIRECTORY: the folders in `state` are links to it.
             WorkingDirectory = "${cfg.package}/share/${name}";
             StateDirectory = name;
           };
