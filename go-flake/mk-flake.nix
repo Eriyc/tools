@@ -15,6 +15,10 @@
   # No longer read: every project is built the same way. Kept so that flakes written before still evaluate.
   app ? null,
   extraFiles ? null,
+  # A URL on the host that answers 2xx once the service works, such as "http://127.0.0.1:8080/up": the unit has
+  # started only when it does. A deploy of a service that never answers then fails, and deploy-rs rolls the host
+  # back. It is the default of the module's healthCheck.url, which a host can change.
+  healthCheck ? null,
   # The virtual machine check: a NixOS module for its node, with what the service needs to start, such as
   # services.<name>.database.createLocally = true, and Python that proves it works, such as
   # machine.wait_until_succeeds("curl -f http://localhost:8080/").
@@ -129,6 +133,15 @@ let
     }:
     let
       cfg = config.services.${name};
+      # Asks the URL once a second until it answers 2xx, and fails when the timeout runs out first.
+      probe = pkgs.writeShellScript "${name}-health" ''
+        for _ in $(${pkgs.coreutils}/bin/seq ${toString cfg.healthCheck.timeout}); do
+          ${lib.getExe pkgs.curl} --fail --silent --max-time 2 --output /dev/null ${lib.escapeShellArg cfg.healthCheck.url} && exit 0
+          ${pkgs.coreutils}/bin/sleep 1
+        done
+        echo ${lib.escapeShellArg "${cfg.healthCheck.url} did not answer within ${toString cfg.healthCheck.timeout}s"} >&2
+        exit 1
+      '';
     in
     {
       options.services.${name} = {
@@ -154,6 +167,23 @@ let
           description = "A file of VAR=value lines for the secrets. It is read when the service starts and never enters the Nix store.";
         };
         database.createLocally = lib.mkEnableOption "a PostgreSQL database on this host, named after the service and owned by it, with DATABASE_URL set to it";
+        healthCheck = {
+          url = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = healthCheck;
+            example = "http://127.0.0.1:8080/up";
+            description = ''
+              A URL that answers 2xx once the service works. The unit has started only when it does, so a switch, and a
+              deploy-rs deploy, fails when the service does not come up, and deploy-rs rolls back. null starts it as soon
+              as the process runs.
+            '';
+          };
+          timeout = lib.mkOption {
+            type = lib.types.ints.positive;
+            default = 60;
+            description = "Seconds the service has to answer at healthCheck.url before its start fails.";
+          };
+        };
       };
 
       config = lib.mkIf cfg.enable {
@@ -184,6 +214,10 @@ let
             # Its own throwaway user, a read-only system and a private /tmp.
             DynamicUser = true;
             EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
+            # The start job waits for the probe, so systemctl and switch-to-configuration report a service that
+            # never answers as failed.
+            ExecStartPost = lib.mkIf (cfg.healthCheck.url != null) probe;
+            TimeoutStartSec = lib.mkIf (cfg.healthCheck.url != null) (cfg.healthCheck.timeout + 30);
             # It runs in the tree it was built from, which is read-only. What it writes goes to the directory systemd
             # gives it, /var/lib/<name>, named in $STATE_DIRECTORY.
             WorkingDirectory = "${cfg.package}/share/${name}";
