@@ -107,10 +107,12 @@ in
   inherit cacheEntryCreator;
 
   # node_modules as `bun install` writes it from src, which holds package.json and bun.lock. Install scripts do not
-  # run.
+  # run. bunLock is read when the flake is evaluated: give the project's own bun.lock when src is a filtered copy,
+  # which `nix flake check --no-build` does not write to the store, so it cannot be read.
   nodeModules =
     {
       src,
+      bunLock ? src + "/bun.lock",
       name ? "node-modules",
     }:
     pkgs.stdenvNoCC.mkDerivation {
@@ -120,7 +122,7 @@ in
       buildPhase = ''
         runHook preBuild
         export HOME=$TMPDIR BUN_INSTALL_CACHE_DIR=$TMPDIR/bun-cache
-        cp -r ${bunCache (src + "/bun.lock")}/share/bun-cache "$BUN_INSTALL_CACHE_DIR"
+        cp -r ${bunCache bunLock}/share/bun-cache "$BUN_INSTALL_CACHE_DIR"
         chmod -R u+w "$BUN_INSTALL_CACHE_DIR"
         bun install --frozen-lockfile --ignore-scripts --no-progress
         runHook postBuild

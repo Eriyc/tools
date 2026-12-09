@@ -84,6 +84,7 @@ let
       # do not run.
       nodeModules = (bun2nix pkgs).nodeModules {
         name = "${name}-node-modules";
+        bunLock = src + "/bun.lock";
         src = lib.fileset.toSource {
           root = src;
           fileset = lib.fileset.unions [
