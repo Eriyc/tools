@@ -207,7 +207,10 @@ let
           type = lib.types.package;
           default = packages.${pkgs.stdenv.hostPlatform.system}.default;
           defaultText = lib.literalExpression "the flake's package for the host's system";
-          description = "The package to run.";
+          description = ''
+            The package to run. A host deploys a release, at its tag, with the flake's `release` package:
+            `inputs.<name>.packages.''${pkgs.stdenv.hostPlatform.system}.release`, the build CI keeps in the cache.
+          '';
         };
         environment = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
