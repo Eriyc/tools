@@ -259,8 +259,10 @@ let
             }
           ];
         };
+        # The URL names that user. A driver that is given none asks the system who it runs as, and the static binary
+        # cannot find a DynamicUser, which is in no /etc/passwd: it would log in as no one.
         services.${name}.environment = lib.mkIf cfg.database.createLocally {
-          DATABASE_URL = lib.mkDefault "postgres:///${name}?host=/run/postgresql";
+          DATABASE_URL = lib.mkDefault "postgres://${name}@/${name}?host=/run/postgresql";
         };
 
         systemd.services.${name} = {
